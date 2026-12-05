@@ -4,12 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [0.8.2] - 2026-12-05
 
+### Added
+- Maintainers can prepare signed patch, minor, and major version bumps with `just bump`, `just bump-minor`, and `just bump-major`.
+- Added [guidelines for AI-assisted contributions](AI_POLICY.md).
+
 ### Fixed
 - Resolved four RustSec advisories by updating `url` to 2.5.9 (RUSTSEC-2026-0592) and removing `libsqlite3-sys` (RUSTSEC-2026-0459) and `libz-sys` (RUSTSEC-2026-0418 and RUSTSEC-2026-0544) from the lockfile.
 
 ### Changed
-- Replaced Chrono with Jiff for PostgreSQL timestamps, server uptime, and checkpoint intervals.
-- `pgmon --version` shows the short commit hash and commit date for Git builds, or the packaged commit hash for crates.io builds.
+- Replaced Chrono with Jiff for PostgreSQL timestamps, server uptime, and checkpoint intervals. Database statistics still display reset times in UTC with PostgreSQL's microsecond precision.
+- `pgmon --version` reports the version, nine-character commit hash, and commit date for Git builds. Crates.io builds show the packaged commit hash. Source archives without revision metadata show the version alone on the first line. All three include TLS details on the second line, and `pgmon -V` prints only the short version.
+- Releases now start with `just release` after `CI OK` passes on both `sandbox` and `develop` for the same commit. The workflow verifies the draft assets, publishes the GitHub release and checks the crates.io checksum before the recipe promotes `main`. Downloads include `SHA256SUMS` and build provenance attestations.
 - Refreshed compatible dependencies, including `sqlx` 0.9.1, `rustls` 0.23.48, and `serde-saphyr` 2.2.0.
 - Addressed Rust 1.100 Clippy findings and removed the unused `pretty_assertions` test dependency.
 
