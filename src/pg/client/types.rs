@@ -1,6 +1,6 @@
 //! Shared `PostgreSQL` client data types.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Availability state for optional `PostgreSQL` monitoring features.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -70,7 +70,7 @@ pub(crate) struct ActivityCheckpointSnapshot {
     /// Cumulative time spent syncing checkpoint files (`fsync`), in milliseconds.
     pub(crate) sync_time_ms: f64,
     /// When the checkpoint statistics were last reset.
-    pub(crate) stats_reset: Option<DateTime<Utc>>,
+    pub(crate) stats_reset: Option<Timestamp>,
     pub(crate) checkpoint_timeout_seconds: i64,
     pub(crate) max_wal_size_mb: i64,
     pub(crate) completion_target: f64,
@@ -100,7 +100,7 @@ pub(crate) struct ActivityCheckpointSnapshot {
 #[derive(Debug, Clone)]
 pub(crate) struct ActivitySummarySnapshot {
     pub(crate) server_version: String,
-    pub(crate) postmaster_start: DateTime<Utc>,
+    pub(crate) postmaster_start: Timestamp,
     pub(crate) database_count: i64,
     pub(crate) total_database_bytes: i64,
     pub(crate) cache_hit_pct: f64,

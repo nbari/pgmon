@@ -11,7 +11,7 @@ use crate::pg::queries::{
     ACTIVITY_PROCESS_QUERY, ACTIVITY_SESSIONS_QUERY, ACTIVITY_SUMMARY_QUERY,
     AUTO_EXPLAIN_STATUS_QUERY,
 };
-use chrono::{DateTime, Utc};
+use jiff_sqlx::Timestamp;
 use sqlx::Row;
 
 impl PgClient {
@@ -247,7 +247,7 @@ fn map_activity_summary(
 ) -> Result<ActivitySummarySnapshot, sqlx::Error> {
     Ok(ActivitySummarySnapshot {
         server_version: row.try_get::<String, _>(0)?,
-        postmaster_start: row.try_get::<DateTime<Utc>, _>(1)?,
+        postmaster_start: row.try_get::<Timestamp, _>(1)?.to_jiff(),
         database_count: row.try_get::<i64, _>(2)?,
         total_database_bytes: row.try_get::<i64, _>(3)?,
         cache_hit_pct: row.try_get::<f64, _>(4)?,
@@ -294,7 +294,9 @@ fn map_activity_checkpoint(
         buffers_written: row.try_get::<i64, _>(2)?,
         write_time_ms: row.try_get::<f64, _>(3)?,
         sync_time_ms: row.try_get::<f64, _>(4)?,
-        stats_reset: row.try_get::<Option<DateTime<Utc>>, _>(5)?,
+        stats_reset: row
+            .try_get::<Option<Timestamp>, _>(5)?
+            .map(Timestamp::to_jiff),
         checkpoint_timeout_seconds: row.try_get::<i64, _>(6)?,
         max_wal_size_mb: row.try_get::<i64, _>(7)?,
         completion_target: row.try_get::<f64, _>(8)?,

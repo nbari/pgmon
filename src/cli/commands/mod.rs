@@ -3,11 +3,6 @@ use clap::{
     builder::styling::{AnsiColor, Effects, Styles},
 };
 
-pub mod built_info {
-    #![allow(clippy::doc_markdown)]
-    include!(concat!(env!("OUT_DIR"), "/built.rs"));
-}
-
 pub fn new() -> Command {
     base_command()
         .arg(dsn_arg())
@@ -30,22 +25,11 @@ fn base_command() -> Command {
         .literal(AnsiColor::Blue.on_default() | Effects::BOLD)
         .placeholder(AnsiColor::Green.on_default());
 
-    let git_hash = built_info::GIT_COMMIT_HASH.unwrap_or("unknown");
-    let long_version: &'static str = Box::leak(
-        format!(
-            "{} - {}\nTLS: {}",
-            env!("CARGO_PKG_VERSION"),
-            git_hash,
-            crate::tls::summary()
-        )
-        .into_boxed_str(),
-    );
-
-    Command::new("pgmon")
+    Command::new(env!("CARGO_PKG_NAME"))
         .about("A PostgreSQL monitoring TUI")
         .long_about("pgmon is a terminal-based monitoring tool for PostgreSQL, providing real-time insights into database activity, statistics, and performance metrics.")
         .version(env!("CARGO_PKG_VERSION"))
-        .long_version(long_version)
+        .long_version(format!("{}\nTLS: {}", env!("PGMON_LONG_VERSION"), crate::tls::summary()))
         .color(ColorChoice::Auto)
         .styles(styles)
         .override_usage("pgmon [OPTIONS] [ALIAS]")
@@ -173,11 +157,25 @@ mod tests {
     }
 
     #[test]
-    fn test_cli_long_version_reports_tls_backend() {
-        let long_version = new().render_long_version();
-
-        assert!(long_version.contains(&format!("\nTLS: {}", crate::tls::summary())));
-        assert!(!new().render_version().contains("TLS"));
+    fn test_cli_version_flags() -> Result<(), &'static str> {
+        let name = env!("CARGO_PKG_NAME");
+        let long = format!(
+            "{}\nTLS: {}",
+            env!("PGMON_LONG_VERSION"),
+            crate::tls::summary()
+        );
+        for (flag, expected) in [
+            ("-V", env!("CARGO_PKG_VERSION")),
+            ("--version", long.as_str()),
+        ] {
+            let output = new()
+                .try_get_matches_from([name, flag])
+                .err()
+                .ok_or("expected version output")?;
+            assert_eq!(output.kind(), clap::error::ErrorKind::DisplayVersion);
+            assert_eq!(output.to_string(), format!("{name} {expected}\n"));
+        }
+        Ok(())
     }
 
     #[test]

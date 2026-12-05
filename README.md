@@ -230,7 +230,7 @@ cargo build --release --no-default-features --features tls-rustls-ring-native-ro
 To confirm which TLS backend a given binary was built with:
 
 ```bash
-pgmon --version          # long version: includes commit hash and TLS line
+pgmon --version          # version, source revision when available, and TLS details
 pgmon -V                 # short version: version number only
 pgmon check-config       # reports backend and root certificate source
 ```

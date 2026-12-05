@@ -5,7 +5,7 @@ use crate::pg::client::{
     ActivityCheckpointSnapshot, ActivityProcessSnapshot, ActivitySession, ActivitySummarySnapshot,
     ReplicationSender, ReplicationSlot,
 };
-use chrono::Utc;
+use jiff::Timestamp;
 
 pub(crate) fn table_header_cells(tab: Tab, database_view: &DatabaseView) -> Vec<&'static str> {
     match tab {
@@ -203,9 +203,9 @@ pub(crate) fn build_activity_summary(
     session_counts: SessionCounts,
     previous_sample: Option<&ActivityCounterSample>,
 ) -> ActivityDisplaySummary {
-    let uptime_seconds = Utc::now()
-        .signed_duration_since(summary.postmaster_start)
-        .num_seconds();
+    let uptime_seconds = Timestamp::now()
+        .duration_since(summary.postmaster_start)
+        .as_secs();
 
     ActivityDisplaySummary {
         server_version: summary.server_version.clone(),

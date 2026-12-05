@@ -23,8 +23,10 @@ impl PgClient {
                     format!("{:.1}%", row.try_get::<f64, _>(4)?),
                     row.try_get::<i64, _>(5)?.to_string(),
                     row.try_get::<i64, _>(6)?.to_string(),
-                    row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(7)?
-                        .map_or_else(String::new, |timestamp| timestamp.to_rfc3339()),
+                    row.try_get::<Option<jiff_sqlx::Timestamp>, _>(7)?
+                        .map_or_else(String::new, |timestamp| {
+                            format_stats_reset(timestamp.to_jiff())
+                        }),
                 ])
             })
             .collect::<Result<Vec<_>, sqlx::Error>>()
@@ -182,5 +184,36 @@ impl PgClient {
             })
             .collect::<Result<Vec<_>, sqlx::Error>>()
             .map_err(super::connect::classify_query_error)
+    }
+}
+
+/// Render a PostgreSQL timestamp in UTC with millisecond or microsecond precision.
+fn format_stats_reset(timestamp: jiff::Timestamp) -> String {
+    let precision = match timestamp.subsec_nanosecond() {
+        0 => 0,
+        nanos if nanos % 1_000_000 == 0 => 3,
+        _ => 6,
+    };
+    let utc = timestamp.display_with_offset(jiff::tz::Offset::UTC);
+    format!("{utc:.precision$}")
+}
+
+#[cfg(test)]
+mod timestamp_tests {
+    use super::format_stats_reset;
+
+    #[test]
+    fn test_stats_reset_preserves_utc_and_fractional_precision() -> Result<(), jiff::Error> {
+        for (input, expected) in [
+            ("2000-01-01T02:00:00+02:00", "2000-01-01T00:00:00+00:00"),
+            ("1969-12-31T23:59:59.1Z", "1969-12-31T23:59:59.100+00:00"),
+            (
+                "2026-12-05T00:00:00.000120Z",
+                "2026-12-05T00:00:00.000120+00:00",
+            ),
+        ] {
+            assert_eq!(format_stats_reset(input.parse()?), expected);
+        }
+        Ok(())
     }
 }

@@ -4,7 +4,7 @@ use crate::tui::app::{
         activity_state_cell, activity_wait_cell, format_activity_query, format_bytes, format_uptime,
     },
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -245,7 +245,7 @@ fn draw_checkpoints_panel(f: &mut Frame, app: &App, area: Rect) {
     let mb_per = checkpoint_mb_per(cp.buffers_written, total);
     let write_per = per_checkpoint_ms(cp.write_time_ms, total);
     let sync_per = per_checkpoint_ms(cp.sync_time_ms, total);
-    let interval = checkpoint_interval_seconds(Utc::now(), cp.stats_reset, total);
+    let interval = checkpoint_interval_seconds(Timestamp::now(), cp.stats_reset, total);
     let wal_rate = wal_bytes_per_second(cp.wal_bytes, cp.wal_elapsed_seconds);
     let (verdict, verdict_color) = checkpoint_verdict(
         cp.in_recovery,
@@ -378,15 +378,15 @@ fn per_checkpoint_ms(total_ms: f64, count: i64) -> f64 {
 /// checkpoints on a healthy cadence; dividing by the total reflects the real
 /// interval instead of returning nothing.
 fn checkpoint_interval_seconds(
-    now: DateTime<Utc>,
-    stats_reset: Option<DateTime<Utc>>,
+    now: Timestamp,
+    stats_reset: Option<Timestamp>,
     total: i64,
 ) -> Option<i64> {
     let reset = stats_reset?;
     if total <= 0 {
         return None;
     }
-    let elapsed = now.signed_duration_since(reset).num_seconds();
+    let elapsed = now.duration_since(reset).as_secs();
     if elapsed <= 0 {
         return None;
     }
@@ -1432,7 +1432,7 @@ mod tests {
         // Reproduces the field false positive: a low-write node with 0 timed and
         // 100% requested checkpoints at the timeout cadence, flushing ~0.1 MB each,
         // must read Healthy rather than "raise max_wal_size".
-        use chrono::Duration;
+        use jiff::SignedDuration;
         use ratatui::{Terminal, backend::TestBackend};
         let mut app = crate::tui::app::App::new_for_test(
             String::new(),
@@ -1459,7 +1459,7 @@ mod tests {
         cp.wal_bytes = 36_949_392; // ~37 MB total
         cp.wal_elapsed_seconds = 362_671.0; // ~100 B/s
         // ~309 checkpoints over the elapsed window → ~20 min interval.
-        cp.stats_reset = Some(Utc::now() - Duration::seconds(362_671));
+        cp.stats_reset = Some(Timestamp::now() - SignedDuration::from_secs(362_671));
 
         let backend = TestBackend::new(120, 40);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1486,7 +1486,7 @@ mod tests {
         // A checkpointer that hasn't completed in well over checkpoint_timeout is the
         // genuinely dangerous condition: it must be surfaced (red "lagging"), and the
         // "Last ckpt" age must be visible to the operator.
-        use chrono::Duration;
+        use jiff::SignedDuration;
         use ratatui::{Terminal, backend::TestBackend};
         let mut app = crate::tui::app::App::new_for_test(
             String::new(),
@@ -1508,7 +1508,7 @@ mod tests {
         cp.checkpoint_timeout_seconds = 300; // 5 min
         cp.max_wal_size_mb = 1024;
         cp.completion_target = 0.9;
-        cp.stats_reset = Some(Utc::now() - Duration::seconds(3600));
+        cp.stats_reset = Some(Timestamp::now() - SignedDuration::from_secs(3600));
         // Last checkpoint completed 50 minutes ago vs a 5-minute timeout → stalled.
         cp.seconds_since_last_checkpoint = Some(3000);
 
@@ -1552,11 +1552,9 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
     fn test_checkpoint_interval_seconds() {
-        use chrono::TimeZone;
-        let reset = Utc.timestamp_opt(1_000_000, 0).single();
-        let now = Utc.timestamp_opt(1_000_000 + 3000, 0).single().unwrap();
+        let reset = Some(Timestamp::constant(1_000_000, 0));
+        let now = Timestamp::constant(1_003_000, 0);
         // 3000s elapsed over 10 total checkpoints → 300s interval.
         assert_eq!(checkpoint_interval_seconds(now, reset, 10), Some(300));
         // Even with 0 timed checkpoints, a non-zero total still yields an interval
