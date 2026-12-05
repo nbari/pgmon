@@ -6,6 +6,12 @@ export PGMON_DSN := env_var_or_default("PGMON_DSN", "postgresql://postgres:postg
 default: test
   @just --list
 
+import '.justfiles/release.just'
+
+# Publish the tested develop SHA and fast-forward main once publication succeeds
+release:
+    @bash .github/scripts/release-develop.sh
+
 test: clippy fmt
   cargo test --all-features
 

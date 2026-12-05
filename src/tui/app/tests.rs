@@ -29,8 +29,7 @@ mod test_harness {
     fn themed_config() -> crate::config::Config {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default();
+            .map_or(0, |duration| duration.as_nanos());
         let path = std::env::temp_dir().join(format!("pgmon-theme-{unique}.yaml"));
         let write_result = fs::write(
             &path,

@@ -432,12 +432,8 @@ fn default_config_paths() -> Vec<PathBuf> {
     vec![
         PathBuf::from("pgmon.yaml"),
         PathBuf::from("pgmon.yml"),
-        dirs::home_dir()
-            .map(|h| h.join(".config/pgmon/pgmon.yaml"))
-            .unwrap_or_default(),
-        dirs::home_dir()
-            .map(|h| h.join(".config/pgmon/pgmon.yml"))
-            .unwrap_or_default(),
+        dirs::home_dir().map_or_else(PathBuf::new, |h| h.join(".config/pgmon/pgmon.yaml")),
+        dirs::home_dir().map_or_else(PathBuf::new, |h| h.join(".config/pgmon/pgmon.yml")),
     ]
 }
 
@@ -799,16 +795,14 @@ mod tests {
     fn temp_config_path(suffix: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default();
+            .map_or(0, |duration| duration.as_nanos());
         std::env::temp_dir().join(format!("pgmon-config-{suffix}-{nanos}.yaml"))
     }
 
     fn temp_config_dir(suffix: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or_default();
+            .map_or(0, |duration| duration.as_nanos());
         std::env::temp_dir().join(format!("pgmon-config-dir-{suffix}-{nanos}"))
     }
 }

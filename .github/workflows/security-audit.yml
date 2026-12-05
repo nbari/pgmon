@@ -10,10 +10,7 @@ on:
       - '**/Cargo.toml'
       - '**/Cargo.lock'
       - '.github/workflows/security-audit.yml'
-  push:
-    branches:
-      - main
-      - develop
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,7 +18,7 @@ permissions:
 
 # Cancel superseded runs for the same branch to save CI minutes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: audit-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

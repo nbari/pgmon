@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.2] - 2026-12-05
+
+### Fixed
+- Updated the lockfile to resolve four RustSec advisories affecting `libsqlite3-sys` (0.40.0, RUSTSEC-2026-0459), `libz-sys` (1.1.33, RUSTSEC-2026-0418 and RUSTSEC-2026-0544), and `url` (2.5.9, RUSTSEC-2026-0592).
+
+### Changed
+- Refreshed compatible dependencies, including `sqlx` 0.9.1, `rustls` 0.23.48, and `serde-saphyr` 2.2.0.
+- Addressed Rust 1.100 Clippy findings and removed the unused `pretty_assertions` test dependency.
+
 ## [0.8.1] - 2026-10-25
 
 ### Fixed

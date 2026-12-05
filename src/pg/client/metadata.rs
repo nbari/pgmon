@@ -24,8 +24,7 @@ impl PgClient {
                     row.try_get::<i64, _>(5)?.to_string(),
                     row.try_get::<i64, _>(6)?.to_string(),
                     row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(7)?
-                        .map(|timestamp| timestamp.to_rfc3339())
-                        .unwrap_or_default(),
+                        .map_or_else(String::new, |timestamp| timestamp.to_rfc3339()),
                 ])
             })
             .collect::<Result<Vec<_>, sqlx::Error>>()

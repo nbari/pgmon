@@ -45,8 +45,7 @@ fn test_analyze_explain_query_rejects_utility_statement() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("SELECT, INSERT, UPDATE, DELETE, or MERGE"));
 }
 
@@ -57,8 +56,7 @@ fn test_analyze_explain_query_rejects_nested_explain_statement() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("SELECT, INSERT, UPDATE, DELETE, or MERGE"));
 }
 
@@ -72,8 +70,7 @@ fn test_analyze_explain_query_rejects_create_table_as_statement() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("SELECT, INSERT, UPDATE, DELETE, or MERGE"));
 }
 
@@ -88,8 +85,7 @@ fn test_validate_explain_query_rejects_multiple_statements() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("single SQL statement"));
 }
 
@@ -104,8 +100,7 @@ fn test_validate_explain_query_rejects_generic_plan_on_postgresql_15() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("PostgreSQL 16+"));
 }
 
@@ -120,8 +115,7 @@ fn test_validate_explain_query_rejects_mode_mismatch() {
     assert!(result.is_err());
     let message = result
         .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+        .map_or_else(String::new, |error| error.to_string());
     assert!(message.contains("Explain mode changed"));
 }
 
@@ -326,8 +320,7 @@ fn live_test_dsn() -> Option<String> {
 fn unique_test_table_name(suffix: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
+        .map_or(0, |duration| duration.as_nanos());
     format!("pgmon_explain_safety_{suffix}_{nanos}")
 }
 
