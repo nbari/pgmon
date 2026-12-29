@@ -36,14 +36,16 @@ runs:
         sudo apt-get install -y musl-dev musl-tools
 
     # Downloaded crate sources only, never build output, so a build is always from scratch.
+    # A self-hosted runner has caches of its own: a release on GitHub's runners must not
+    # restore sources that another machine saved.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: |
           ~/.cargo/registry/index
           ~/.cargo/registry/cache
           ~/.cargo/git/db
-        key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-        restore-keys: cargo-registry-${{ runner.os }}-
+        key: ${{ runner.environment == 'self-hosted' && 'self-hosted-' || '' }}cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: ${{ runner.environment == 'self-hosted' && 'self-hosted-' || '' }}cargo-registry-${{ runner.os }}-
 
     - name: Build
       shell: bash

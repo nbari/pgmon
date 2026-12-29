@@ -29,7 +29,7 @@ jobs:
 
   build:
     name: Build (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && github.event_name == 'push' && vars.MACOS_RUNNER || matrix.os }}
     needs:
       - test
 
