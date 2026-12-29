@@ -21,6 +21,9 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
+      - name: Check source file length
+        run: bash scripts/check-source-length.sh
+
   lint:
     name: Clippy
     runs-on: ubuntu-24.04
@@ -105,3 +108,6 @@ jobs:
 
       - name: explain safety
         run: cargo test --locked --all-features explain_safety
+
+      - name: Monitoring query contracts
+        run: cargo test --locked --all-features pg_query_contract

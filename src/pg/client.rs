@@ -1,3 +1,5 @@
+//! PostgreSQL query client and connection-scoped state shared by its workers.
+
 mod activity;
 mod connect;
 mod error;

@@ -1,3 +1,5 @@
+//! View selections, monitoring data, and state held by interactive dialogs.
+
 use crate::pg::client::{
     ActivityCheckpointSnapshot, ActivityProcessSnapshot, ActivitySession, CapabilityStatus,
     ExplainMode,
@@ -7,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Top-level sections of the terminal dashboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tab {
     Activity,
@@ -60,6 +63,7 @@ impl Tab {
     }
 }
 
+/// Activity snapshot with the visible sessions and recent chart history.
 #[derive(Clone, Default)]
 pub struct DashboardStats {
     pub summary: ActivityDisplaySummary,
@@ -115,12 +119,14 @@ pub struct ActivityChartHistory {
     pub growth_bytes_per_sec: VecDeque<f64>,
 }
 
+/// Message and start time for an in-progress operation.
 #[derive(Debug, Clone)]
 pub struct LoadingState {
     pub message: String,
     pub started_at: Instant,
 }
 
+/// Title and details shown when an operation fails.
 #[derive(Debug, Clone)]
 pub struct ErrorState {
     pub title: String,
@@ -219,6 +225,7 @@ impl ActivitySubview {
     }
 }
 
+/// Counts for the Activity connection summary and chart.
 #[derive(Debug, Clone, Default)]
 pub struct SessionCounts {
     pub total: i64,
@@ -229,6 +236,7 @@ pub struct SessionCounts {
     pub waiting: i64,
 }
 
+/// Rates calculated between consecutive Activity snapshots.
 #[derive(Debug, Clone)]
 pub struct ActivityRates {
     pub tps: String,
@@ -256,6 +264,7 @@ impl Default for ActivityRates {
     }
 }
 
+/// Server and database metrics displayed in the Activity summary.
 #[derive(Debug, Clone)]
 pub struct ActivityDisplaySummary {
     pub server_version: String,
@@ -293,23 +302,28 @@ impl Default for ActivityDisplaySummary {
     }
 }
 
+/// Database summary or a tree for one selected database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DatabaseView {
     Summary,
     Tables { database: String },
 }
 
+/// Short-lived notification for a completed or unavailable action.
 #[derive(Debug, Clone)]
 pub struct NoticeState {
     pub message: String,
     pub created_at: Instant,
 }
 
+/// Selected SQL text, database, and any inspected query statistics.
 #[derive(Debug, Clone)]
 pub struct QueryDetailState {
     pub query: String,
     pub database: String,
     pub source: QueryDetailSource,
+    /// The backend this modal inspects, if it was opened from Activity.
+    pub(crate) activity_pid: Option<String>,
     /// Safe explain mode selected for this query text.
     pub explain_mode: ExplainMode,
     /// Optional reason explain is currently unavailable for this query.
@@ -322,12 +336,14 @@ pub struct QueryDetailState {
     pub auto_explain_hint: Option<String>,
 }
 
+/// View that supplied the selected query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueryDetailSource {
     Activity,
     Statements,
 }
 
+/// Inspection results for a selected backend, including its locks and blockers.
 #[derive(Debug, Clone)]
 pub struct ActivityDetail {
     pub pid: String,
@@ -347,6 +363,7 @@ pub struct ActivityDetail {
     pub locks: Vec<Vec<String>>,
 }
 
+/// Statement timing and I/O values formatted for the detail view.
 #[derive(Debug, Clone)]
 pub struct QueryStats {
     pub total_time: String,
@@ -356,6 +373,7 @@ pub struct QueryStats {
     pub write_time: String,
 }
 
+/// Planner output with the mode and auto-explain status used for the request.
 #[derive(Debug, Clone)]
 pub struct ExplainPlanState {
     pub plan: Vec<String>,
@@ -367,6 +385,7 @@ pub struct ExplainPlanState {
     pub auto_explain_hint: Option<String>,
 }
 
+/// Columns and indexes shown for the selected table.
 #[derive(Debug, Clone)]
 pub struct TableDefinitionState {
     pub schema: String,
@@ -375,36 +394,45 @@ pub struct TableDefinitionState {
     pub indexes: Vec<String>,
 }
 
+/// Rendered lines of the blocking dependency graph.
 #[derive(Debug, Clone)]
 pub struct DeadlockGraphState {
     pub graph: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
+/// An administrative command waiting for operator confirmation.
 pub struct ConfirmActionState {
     pub title: String,
     pub description: String,
     pub query: String,
+    /// A table action uses the database shown in the confirmation. Cluster-wide
+    /// actions use the database from the connection settings.
+    pub(crate) database: Option<String>,
 }
 
+/// Whether keyboard events navigate the dashboard or edit the search query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     Normal,
     Search,
 }
 
+/// Available refresh intervals and the highlighted option.
 #[derive(Debug, Clone)]
 pub struct RefreshIntervalState {
     pub options: Vec<u64>,
     pub selected_index: usize,
 }
 
+/// Available row limits and the highlighted option.
 #[derive(Debug, Clone)]
 pub struct TopNState {
     pub options: Vec<u32>,
     pub selected_index: usize,
 }
 
+/// Available themes and the highlighted option.
 #[derive(Debug, Clone)]
 pub struct ThemeState {
     /// Available theme names loaded from configuration.
@@ -413,12 +441,14 @@ pub struct ThemeState {
     pub selected_index: usize,
 }
 
+/// Keyboard hints for one group of commands.
 #[derive(Debug, Clone)]
 pub struct HelpSection {
     pub heading: String,
     pub lines: Vec<String>,
 }
 
+/// Help sections for the current view and connection status.
 #[derive(Debug, Clone)]
 pub struct HelpState {
     pub title: String,

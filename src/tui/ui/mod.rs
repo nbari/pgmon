@@ -1,3 +1,5 @@
+//! Draw the dashboard frame and its active overlay.
+
 pub mod activity;
 pub mod common;
 pub mod modals;
@@ -27,6 +29,7 @@ use table::draw_table;
 
 const ERROR_CONTROLS: &str = "q:Quit | r:Retry";
 
+/// Render the active tab, footer, and highest-priority dialog.
 pub fn draw(f: &mut Frame, app: &mut App) {
     let show_controls = app.config.ui.show_controls;
     let constraints = if show_controls {
@@ -430,26 +433,4 @@ fn append_link_state(footer_spans: &mut Vec<Span<'_>>, app: &App) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{ERROR_CONTROLS, activity_controls, statements_controls};
-
-    #[test]
-    fn test_activity_controls_include_info_binding() {
-        assert!(activity_controls(true).contains("i:Info"));
-        assert!(activity_controls(false).contains("i:Info"));
-        assert!(!activity_controls(false).contains("1-8:Tabs"));
-    }
-
-    #[test]
-    fn test_statements_controls_include_info_binding() {
-        assert!(statements_controls(true).contains("i:Info"));
-        assert!(statements_controls(false).contains("i:Info"));
-        assert!(!statements_controls(false).contains("1-8:Tabs"));
-    }
-
-    #[test]
-    fn test_error_controls_remove_tab_switch_hint() {
-        assert_eq!(ERROR_CONTROLS, "q:Quit | r:Retry");
-        assert!(!ERROR_CONTROLS.contains("1-8:Switch Tab"));
-    }
-}
+mod tests;

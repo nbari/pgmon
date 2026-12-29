@@ -1,3 +1,5 @@
+//! SQL for server capabilities, statistics, replication, and object metadata.
+
 pub const DATABASE_QUERY: &str = r"
 SELECT 
     datname,
@@ -17,9 +19,10 @@ FROM pg_stat_database
 ORDER BY numbackends DESC, xact_commit DESC
 ";
 
+/// Lock waits with the blocker selected by the server's lock manager.
 pub const LOCKS_QUERY: &str = r"
 SELECT
-    COALESCE(blocking_locks.pid::text, '<unknown>') AS blocking_pid,
+    COALESCE(NULLIF(blocking.pid, 0)::text, '<prepared transaction>') AS blocking_pid,
     COALESCE(blocked_locks.pid::text, '<unknown>') AS blocked_pid,
     COALESCE(blocked_activity.usename, '<unknown>') AS blocked_user,
     COALESCE(blocked_locks.relation::regclass::text, blocked_locks.locktype) AS locked_item,
@@ -28,18 +31,11 @@ SELECT
     COALESCE(regexp_replace(blocked_activity.query, '\s+', ' ', 'g'), '<unknown>') AS blocked_query
 FROM pg_catalog.pg_locks blocked_locks
 JOIN pg_catalog.pg_stat_activity blocked_activity ON blocked_activity.pid = blocked_locks.pid
-JOIN pg_catalog.pg_locks blocking_locks 
-    ON blocking_locks.locktype = blocked_locks.locktype
-    AND blocking_locks.database IS NOT DISTINCT FROM blocked_locks.database
-    AND blocking_locks.relation IS NOT DISTINCT FROM blocked_locks.relation
-    AND blocking_locks.page IS NOT DISTINCT FROM blocked_locks.page
-    AND blocking_locks.tuple IS NOT DISTINCT FROM blocked_locks.tuple
-    AND blocking_locks.virtualxid IS NOT DISTINCT FROM blocked_locks.virtualxid
-    AND blocking_locks.transactionid IS NOT DISTINCT FROM blocked_locks.transactionid
-    AND blocking_locks.classid IS NOT DISTINCT FROM blocked_locks.classid
-    AND blocking_locks.objid IS NOT DISTINCT FROM blocked_locks.objid
-    AND blocking_locks.objsubid IS NOT DISTINCT FROM blocked_locks.objsubid
-    AND blocking_locks.pid != blocked_locks.pid
+CROSS JOIN LATERAL (
+    SELECT DISTINCT pid
+    FROM unnest(pg_catalog.pg_blocking_pids(blocked_locks.pid)) AS blocker(pid)
+    WHERE pid <> blocked_locks.pid
+) blocking
 WHERE NOT blocked_locks.granted
 ORDER BY wait_duration_s DESC
 LIMIT 500
@@ -268,6 +264,7 @@ SELECT
     (SELECT setting::bigint FROM pg_settings WHERE name = 'max_replication_slots') as max_replication_slots
 ";
 
+/// Active backend rows with raw SQL for query saving and estimated plans.
 pub const ACTIVITY_SESSIONS_QUERY: &str = r"
 WITH activity AS (
     SELECT
@@ -289,7 +286,7 @@ WITH activity AS (
         COALESCE(wait_event, '') as wait_event,
         COALESCE(wait_event_type, '') as wait_event_type,
         COALESCE(state, '') as state,
-        COALESCE(regexp_replace(query, '\s+', ' ', 'g'), '') as query,
+        COALESCE(query, '') as query,
         COALESCE(cardinality(pg_blocking_pids(pid)), 0)::bigint as blocked_by_count,
         pg_blocking_pids(pid) as blocking_pids
     FROM pg_stat_activity
@@ -345,6 +342,7 @@ FROM pg_stat_activity
 WHERE pid = $1
 ";
 
+/// Sessions whose current lock requests are blocked by the selected backend.
 pub const ACTIVITY_BLOCKING_QUERY: &str = r"
 SELECT
   blocked.pid::text AS blocked_pid,
@@ -353,22 +351,9 @@ SELECT
   GREATEST(0, EXTRACT(EPOCH FROM (now() - COALESCE(blocked.query_start, blocked.xact_start)))::bigint)::text AS blocked_duration,
   COALESCE(regexp_replace(blocked.query, '\s+', ' ', 'g'), '') AS blocked_query
 FROM pg_stat_activity blocked
-JOIN pg_locks bl ON blocked.pid = bl.pid
-JOIN pg_locks kl
-  ON bl.locktype = kl.locktype
- AND bl.database IS NOT DISTINCT FROM kl.database
- AND bl.relation IS NOT DISTINCT FROM kl.relation
- AND bl.page IS NOT DISTINCT FROM kl.page
- AND bl.tuple IS NOT DISTINCT FROM kl.tuple
- AND bl.virtualxid IS NOT DISTINCT FROM kl.virtualxid
- AND bl.transactionid IS NOT DISTINCT FROM kl.transactionid
- AND bl.classid IS NOT DISTINCT FROM kl.classid
- AND bl.objid IS NOT DISTINCT FROM kl.objid
- AND bl.objsubid IS NOT DISTINCT FROM kl.objsubid
- AND bl.pid <> kl.pid
-JOIN pg_stat_activity blocker ON blocker.pid = kl.pid
-WHERE NOT bl.granted
-  AND blocker.pid = $1
+WHERE blocked.pid <> $1
+  AND blocked.wait_event_type = 'Lock'
+  AND $1 = ANY(pg_catalog.pg_blocking_pids(blocked.pid))
 ";
 
 pub const ACTIVITY_LOCKS_QUERY: &str = r"

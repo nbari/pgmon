@@ -1,8 +1,11 @@
+//! Executable commands produced by argument and configuration resolution.
+
 use crate::config::Config;
 use crate::tui::app::App;
 use anyhow::{Result, anyhow};
 use std::path::PathBuf;
 
+/// A validated command that can run without the original arguments.
 #[derive(Debug)]
 pub enum Action {
     StartTui {
@@ -22,6 +25,7 @@ pub enum Action {
 }
 
 impl Action {
+    /// Start an interactive session or print the configuration report.
     pub fn execute(self) -> Result<()> {
         match self {
             Action::StartTui {

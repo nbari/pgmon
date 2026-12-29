@@ -1,8 +1,11 @@
+//! Command definitions, shared options, and argument validation.
+
 use clap::{
     Arg, ArgAction, ColorChoice, Command,
     builder::styling::{AnsiColor, Effects, Styles},
 };
 
+/// Build the CLI, including the configuration check subcommand.
 pub fn new() -> Command {
     base_command()
         .arg(dsn_arg())
@@ -40,6 +43,7 @@ fn dsn_arg() -> Arg {
     Arg::new("dsn")
         .short('d')
         .long("dsn")
+        .global(true)
         .aliases(["url"])
         .value_name("STRING")
         .help("PostgreSQL DSN (connection string)")
@@ -139,7 +143,6 @@ fn check_config_command() -> Command {
         .about("Validate configuration and connection resolution")
         .long_about("Validate pgmon.yaml/pgmon.yml loading, aliases, themes, colors, and the effective PostgreSQL connection resolution without starting the TUI.")
         .override_usage("pgmon check-config [OPTIONS] [ALIAS]")
-        .arg(dsn_arg())
         .arg(alias_arg())
         .arg(config_arg())
 }

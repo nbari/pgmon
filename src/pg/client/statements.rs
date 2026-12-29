@@ -5,6 +5,7 @@ use crate::pg::queries::IO_QUERY;
 use sqlx::Row;
 
 impl PgClient {
+    /// Read I/O timing and counters when the server supports the statistics view.
     pub(crate) async fn fetch_io_stats(
         &self,
         connection: &mut PgClientConnection,
@@ -35,6 +36,7 @@ impl PgClient {
             .map_err(super::connect::classify_query_error)
     }
 
+    /// Read the statement sample with timing, call counts, and I/O.
     pub(crate) async fn fetch_statements(
         &self,
         connection: &mut PgClientConnection,
@@ -232,7 +234,7 @@ fn build_statements_query(
     format!(
         r"
 SELECT
-    COALESCE(regexp_replace(s.query, '\s+', ' ', 'g'), '') as query,
+    COALESCE(s.query, '') as query,
     COALESCE(s.{total_time_column}, 0)::float8 as total_time,
     COALESCE(s.{mean_time_column}, 0)::float8 as mean_time,
     COALESCE(s.calls, 0)::bigint as calls,

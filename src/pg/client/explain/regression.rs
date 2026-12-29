@@ -1,3 +1,5 @@
+//! Regression tests for statements accepted by estimated plan validation.
+
 use super::ExplainMode;
 use super::parse::validate_explain_query;
 

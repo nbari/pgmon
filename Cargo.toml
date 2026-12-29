@@ -76,7 +76,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde-saphyr = "2"
 dirs = "7.0"
 csv = "1.4"
-serde_json = "1.0"
+serde_json = "1.0.157"
 url = "2.5"
 
 [package.metadata.generate-rpm]
@@ -100,7 +100,7 @@ depends = ""
 
 
 [build-dependencies]
-serde_json = "1.0"
+serde_json = "1.0.157"
 
 [profile.release]
 lto = "fat"

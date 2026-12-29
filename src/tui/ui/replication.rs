@@ -1,3 +1,5 @@
+//! Replication topology, sender rows, and slot health widgets.
+
 use crate::pg::client::CapabilityStatus;
 use crate::tui::app::{
     App,
@@ -12,6 +14,7 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table},
 };
 
+/// Render sender, receiver, and replication slot information.
 pub fn draw_replication(f: &mut Frame, app: &App, area: Rect) {
     if let Some(reason) = replication_unavailable_reason(app) {
         draw_replication_unavailable(f, app, area, reason);

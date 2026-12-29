@@ -1,3 +1,5 @@
+//! Run background queries with deadlines and return data for the dashboard.
+
 use super::state::{ActivityDetail, DatabaseView, ExplainPlanState, Tab};
 use crate::pg::client::{
     ActivitySnapshot, AutoExplainInfo, ConnectionMeta, DbError, DbExecutor, DbResult, ExplainMode,
@@ -8,12 +10,14 @@ use tokio::time::timeout;
 
 type BoxDbFuture<'a, T> = Pin<Box<dyn Future<Output = DbResult<T>> + Send + 'a>>;
 
+/// Activity details and planner diagnostics for one selected backend.
 #[derive(Debug)]
 pub(crate) struct ActivityInspectionPayload {
     pub(crate) detail: ActivityDetail,
     pub(crate) auto_explain: AutoExplainInfo,
 }
 
+/// Result returned by a dashboard refresh or operator request.
 #[derive(Debug)]
 pub enum RefreshPayload {
     Activity(Box<ActivitySnapshot>, ConnectionMeta),
@@ -24,6 +28,7 @@ pub enum RefreshPayload {
     ActivityDetail(Box<ActivityInspectionPayload>),
 }
 
+/// Load the snapshot for the requested tab and database view.
 pub async fn load_refresh_payload(
     db: DbExecutor,
     dsn: &str,
@@ -121,6 +126,7 @@ pub async fn load_refresh_payload(
     }
 }
 
+/// Collect an estimated plan and planner settings for the query's database.
 pub(crate) async fn load_explain_payload(
     db: DbExecutor,
     dsn: String,
@@ -169,6 +175,7 @@ pub(crate) async fn load_explain_payload(
     }))
 }
 
+/// Inspect the selected backend and collect its planner settings.
 pub(crate) async fn load_activity_detail_payload(
     db: DbExecutor,
     dsn: String,
@@ -222,18 +229,25 @@ pub(crate) async fn load_activity_detail_payload(
     )))
 }
 
+/// Run a confirmed command on the connection selected when it was prepared.
 pub(crate) async fn execute_admin_action_payload(
     db: DbExecutor,
     dsn: String,
     timeout_ms: u64,
-    query: String,
+    action: super::ConfirmActionState,
 ) -> DbResult<RefreshPayload> {
-    let client = db.client(&dsn, timeout_ms).await?;
+    let client = db
+        .client_for_database(
+            &dsn,
+            timeout_ms,
+            action.database.as_deref().unwrap_or_default(),
+        )
+        .await?;
     let mut connection = TimedConnection::new(client.acquire().await?);
     let query_client = client.clone();
     let result = timeout(Duration::from_millis(timeout_ms.max(1)), async {
         query_client
-            .execute_admin_action(connection.connection(), &query)
+            .execute_admin_action(connection.connection(), &action.query)
             .await
     })
     .await;
@@ -249,6 +263,7 @@ pub(crate) async fn execute_admin_action_payload(
     Ok(RefreshPayload::Table(Vec::new(), client.connection_meta()))
 }
 
+/// Load the selected table's columns and indexes.
 pub(crate) async fn load_table_definition_payload(
     db: DbExecutor,
     dsn: String,

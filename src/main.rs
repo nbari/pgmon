@@ -1,3 +1,5 @@
+//! Entry point for the PostgreSQL monitoring command.
+
 mod cli;
 mod config;
 mod pg;

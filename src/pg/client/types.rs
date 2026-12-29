@@ -48,6 +48,7 @@ pub(crate) struct ConnectionMeta {
     pub(crate) replication_capability: CapabilityStatus,
 }
 
+/// One Activity refresh with summary, process, checkpoint, and session data.
 #[derive(Debug, Clone)]
 pub(crate) struct ActivitySnapshot {
     pub(crate) summary: ActivitySummarySnapshot,
@@ -97,6 +98,7 @@ pub(crate) struct ActivityCheckpointSnapshot {
     pub(crate) seconds_since_last_checkpoint: Option<i64>,
 }
 
+/// Server metadata and cumulative counters from the Activity queries.
 #[derive(Debug, Clone)]
 pub(crate) struct ActivitySummarySnapshot {
     pub(crate) server_version: String,
@@ -117,6 +119,7 @@ pub(crate) struct ActivitySummarySnapshot {
     pub(crate) max_connections: i64,
 }
 
+/// Current PostgreSQL worker and replication slot counts and limits.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ActivityProcessSnapshot {
     pub(crate) worker_total: i64,
@@ -134,6 +137,7 @@ pub(crate) struct ActivityProcessSnapshot {
     pub(crate) max_replication_slots: i64,
 }
 
+/// One backend row with its activity, query text, and lock wait summary.
 #[derive(Debug, Clone)]
 pub(crate) struct ActivitySession {
     pub(crate) pid: String,
@@ -151,6 +155,7 @@ pub(crate) struct ActivitySession {
     pub(crate) blocked_count: i64,
 }
 
+/// Backend inspection data with associated blocked processes and locks.
 #[derive(Debug, Clone)]
 pub(crate) struct ActivityDetail {
     pub(crate) pid: String,
@@ -170,12 +175,14 @@ pub(crate) struct ActivityDetail {
     pub(crate) locks: Vec<Vec<String>>,
 }
 
+/// Human-readable auto-explain status and an optional diagnostic hint.
 #[derive(Debug, Clone)]
 pub(crate) struct AutoExplainInfo {
     pub(crate) summary: String,
     pub(crate) hint: Option<String>,
 }
 
+/// Replication capability, receiver status, and sender and slot rows.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ReplicationSnapshot {
     pub(crate) capability: CapabilityStatus,
@@ -184,6 +191,7 @@ pub(crate) struct ReplicationSnapshot {
     pub(crate) slots: Vec<ReplicationSlot>,
 }
 
+/// WAL sender state and replication positions for one connection.
 #[derive(Debug, Clone)]
 pub(crate) struct ReplicationSender {
     pub(crate) pid: String,
@@ -199,6 +207,7 @@ pub(crate) struct ReplicationSender {
     pub(crate) replay_lag_bytes: i64,
 }
 
+/// Slot metadata and retained WAL information.
 #[derive(Debug, Clone)]
 pub(crate) struct ReplicationSlot {
     pub(crate) slot_name: String,

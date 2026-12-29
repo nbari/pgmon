@@ -1,7 +1,9 @@
+//! Generic statistics tables, selection, and object drill-down rows.
+
 use crate::pg::client::CapabilityStatus;
 use crate::tui::app::format::table_header_cells;
 use crate::tui::app::{App, DatabaseView, Tab};
-use crate::tui::ui::common::centered_rect;
+use crate::tui::ui::common::{centered_rect, query_preview};
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
@@ -10,6 +12,7 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table},
 };
 
+/// Render the selected statistics table and keep its row selection in sync.
 pub fn draw_table(f: &mut Frame, app: &mut App, area: Rect) {
     if let Some(reason) = unavailable_capability_reason(app) {
         draw_unavailable_panel(f, area, unavailable_title(app.current_tab), reason);
@@ -28,10 +31,15 @@ pub fn draw_table(f: &mut Frame, app: &mut App, area: Rect) {
             .take(header_cells.len())
             .enumerate()
             .map(|(col_index, c)| {
-                if let Some(cell_style) = table_cell_style(app, col_index, c, is_selected) {
-                    Cell::from(c.as_str()).style(cell_style)
+                let cell = if app.current_tab == Tab::Statements && col_index == 1 {
+                    Cell::from(query_preview(c))
                 } else {
                     Cell::from(c.as_str())
+                };
+                if let Some(cell_style) = table_cell_style(app, col_index, c, is_selected) {
+                    cell.style(cell_style)
+                } else {
+                    cell
                 }
             });
 

@@ -33,6 +33,19 @@ import time
 import psycopg2
 from psycopg2 import pool as pg_pool
 
+from pgload_workload import (
+    DEMO_ACCOUNTS,
+    DEMO_AUDIT_ROWS,
+    DEMO_INDEXES,
+    DEMO_ORDERS,
+    build_fast_query,
+    build_long_query,
+    build_slow_query,
+    execute_query,
+    setup,
+    teardown,
+)
+
 DEFAULT_DSN     = "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
 DSN             = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("PGMON_DSN", DEFAULT_DSN)
 
@@ -48,162 +61,17 @@ POOL_MAX         = 15
 SLOW_EVERY       = 12
 LONG_QUERY_PROBABILITY = 0.05
 INDEX_STATUS_INTERVAL  = 30
-DEMO_ACCOUNTS    = 15_000
-DEMO_ORDERS      = 180_000
-DEMO_AUDIT_ROWS  = 300_000
-# ─────────────────────────────────────────────────────────────────────────────
+
 
 stop_event = threading.Event()
+stop_requested = False
 _lock      = threading.Lock()
 _print_lock = threading.Lock()
 stats      = {"queries": 0, "errors": 0}
 
-REGIONS = ("us-east", "us-west", "eu-central", "ap-south")
-ORDER_STATUSES = ("pending", "paid", "shipped", "cancelled")
-DEMO_INDEXES = (
-    (
-        "pgload_accounts",
-        "(email)",
-        "using btree (email)",
-        "CREATE INDEX ON pgload_accounts (email);",
-    ),
-    (
-        "pgload_accounts",
-        "(tenant_id, created_at DESC)",
-        "using btree (tenant_id, created_at desc)",
-        "CREATE INDEX ON pgload_accounts (tenant_id, created_at DESC);",
-    ),
-    (
-        "pgload_orders",
-        "(account_id, created_at DESC)",
-        "using btree (account_id, created_at desc)",
-        "CREATE INDEX ON pgload_orders (account_id, created_at DESC);",
-    ),
-    (
-        "pgload_orders",
-        "(status, created_at DESC)",
-        "using btree (status, created_at desc)",
-        "CREATE INDEX ON pgload_orders (status, created_at DESC);",
-    ),
-    (
-        "pgload_audit_log",
-        "(account_id, created_at DESC)",
-        "using btree (account_id, created_at desc)",
-        "CREATE INDEX ON pgload_audit_log (account_id, created_at DESC);",
-    ),
-)
 
-# ── scratch table ─────────────────────────────────────────────────────────────
-def setup():
-    c = psycopg2.connect(DSN, application_name="pgload-setup")
-    c.autocommit = True
-    c.cursor().execute("""
-        CREATE TABLE IF NOT EXISTS pgload_scratch (
-            id  SERIAL PRIMARY KEY,
-            val DOUBLE PRECISION,
-            ts  TIMESTAMPTZ DEFAULT now()
-        );
-        CREATE TABLE IF NOT EXISTS pgload_deadlock (
-            id INT PRIMARY KEY
-        );
-        CREATE TABLE IF NOT EXISTS pgload_accounts (
-            id          SERIAL PRIMARY KEY,
-            tenant_id   INT NOT NULL,
-            email       TEXT NOT NULL,
-            region      TEXT NOT NULL,
-            status      TEXT NOT NULL,
-            created_at  TIMESTAMPTZ NOT NULL,
-            last_seen_at TIMESTAMPTZ NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS pgload_orders (
-            id          BIGSERIAL PRIMARY KEY,
-            account_id  INT NOT NULL REFERENCES pgload_accounts(id),
-            status      TEXT NOT NULL,
-            created_at  TIMESTAMPTZ NOT NULL,
-            total       NUMERIC(10,2) NOT NULL,
-            shipped_at  TIMESTAMPTZ,
-            notes       TEXT
-        );
-        CREATE TABLE IF NOT EXISTS pgload_audit_log (
-            id          BIGSERIAL PRIMARY KEY,
-            account_id  INT NOT NULL REFERENCES pgload_accounts(id),
-            event_type  TEXT NOT NULL,
-            created_at  TIMESTAMPTZ NOT NULL,
-            payload     TEXT NOT NULL
-        );
-
-        TRUNCATE
-            pgload_audit_log,
-            pgload_orders,
-            pgload_accounts,
-            pgload_scratch,
-            pgload_deadlock
-        RESTART IDENTITY CASCADE;
-
-        INSERT INTO pgload_scratch (val)
-            SELECT random()*1000 FROM generate_series(1,500);
-
-        INSERT INTO pgload_deadlock VALUES (1), (2);
-
-        INSERT INTO pgload_accounts (tenant_id, email, region, status, created_at, last_seen_at)
-        SELECT
-            1 + mod(i, 50),
-            'user' || lpad(i::text, 5, '0') || '@example.test',
-            (ARRAY['us-east', 'us-west', 'eu-central', 'ap-south'])[1 + mod(i, 4)],
-            (ARRAY['active', 'trial', 'suspended'])[1 + mod(i, 3)],
-            now() - (mod(i, 365) || ' days')::interval - (mod(i, 86400) || ' seconds')::interval,
-            now() - (mod(i, 90) || ' days')::interval - (mod(i, 7200) || ' seconds')::interval
-        FROM generate_series(1, %(accounts)s) s(i);
-
-        INSERT INTO pgload_orders (account_id, status, created_at, total, shipped_at, notes)
-        SELECT
-            1 + mod(i * 37, %(accounts)s),
-            (ARRAY['pending', 'pending', 'pending', 'paid', 'paid', 'shipped', 'cancelled'])[1 + mod(i, 7)],
-            now() - (mod(i, 180) || ' days')::interval - (mod(i, 86400) || ' seconds')::interval,
-            round((10 + mod(i, 5000))::numeric / 3, 2),
-            CASE WHEN mod(i, 7) = 5 THEN now() - (mod(i, 120) || ' days')::interval ELSE NULL END,
-            repeat(md5((i * 17)::text), 2)
-        FROM generate_series(1, %(orders)s) s(i);
-
-        INSERT INTO pgload_audit_log (account_id, event_type, created_at, payload)
-        SELECT
-            1 + mod(i * 53, %(accounts)s),
-            (ARRAY['login', 'page_view', 'cart_add', 'checkout', 'support', 'refund'])[1 + mod(i, 6)],
-            now() - (mod(i, 120) || ' days')::interval - (mod(i, 86400) || ' seconds')::interval,
-            repeat(md5((i * 97)::text), 2)
-        FROM generate_series(1, %(audit_rows)s) s(i);
-
-        ANALYZE pgload_scratch;
-        ANALYZE pgload_accounts;
-        ANALYZE pgload_orders;
-        ANALYZE pgload_audit_log;
-    """, {
-        "accounts": DEMO_ACCOUNTS,
-        "orders": DEMO_ORDERS,
-        "audit_rows": DEMO_AUDIT_ROWS,
-    })
-    c.close()
-    print("[pgload] demo tables ready (secondary indexes intentionally missing)", file=sys.stderr)
-
-def teardown():
-    try:
-        c = psycopg2.connect(DSN, application_name="pgload-teardown")
-        c.autocommit = True
-        c.cursor().execute("""
-            DROP TABLE IF EXISTS
-                pgload_audit_log,
-                pgload_orders,
-                pgload_accounts,
-                pgload_scratch,
-                pgload_deadlock
-            CASCADE;
-        """)
-        c.close()
-    except Exception as e:
-        print(f"[pgload] teardown: {e}", file=sys.stderr)
-
-# ── queries ───────────────────────────────────────────────────────────────────
 def log_lines(lines, leading_newline=False):
+    """Write a complete status message without interleaving worker output."""
     with _print_lock:
         if leading_newline:
             sys.stderr.write("\n")
@@ -213,10 +81,12 @@ def log_lines(lines, leading_newline=False):
 
 
 def normalize_definition(definition):
+    """Normalize catalog output for comparison with a demo index definition."""
     return " ".join(definition.lower().split())
 
 
 def fetch_demo_index_definitions():
+    """Read the current schema's index definitions for the demo tables."""
     conn = psycopg2.connect(DSN, application_name="pgload-index-status")
     conn.autocommit = True
     cur = conn.cursor()
@@ -235,6 +105,7 @@ def fetch_demo_index_definitions():
 
 
 def print_demo_index_status(reason, leading_newline=False):
+    """Show which demo queries still lack a supporting index."""
     try:
         definitions = fetch_demo_index_definitions()
         lines = [f"[pgload] demo index status ({reason}):"]
@@ -255,126 +126,8 @@ def print_demo_index_status(reason, leading_newline=False):
         )
 
 
-def random_account_id():
-    return random.randint(1, DEMO_ACCOUNTS)
-
-
-def random_email(account_id=None):
-    account_id = account_id or random_account_id()
-    return f"user{account_id:05d}@example.test"
-
-
-def build_fast_query():
-    account_id = random_account_id()
-    return random.choice([
-        ("SELECT count(*) FROM pgload_scratch", None),
-        ("SELECT avg(val), max(val) FROM pgload_scratch", None),
-        ("SELECT * FROM pgload_scratch ORDER BY val DESC LIMIT 10", None),
-        ("SELECT count(*) FROM pg_stat_activity", None),
-        ("SELECT count(*) FROM pg_locks", None),
-        ("SELECT sum(xact_commit) FROM pg_stat_database", None),
-        ("UPDATE pgload_scratch SET val=random()*1000 WHERE id = %s",
-         (random.randint(1, 500),)),
-        ("INSERT INTO pgload_scratch (val) VALUES (%s)",
-         (random.uniform(1, 1000),)),
-        ("SELECT id, email, region FROM pgload_accounts WHERE email = %s",
-         (random_email(account_id),)),
-        ("SELECT id, account_id, status, created_at "
-         "FROM pgload_orders WHERE account_id = %s "
-         "ORDER BY created_at DESC LIMIT 25",
-         (account_id,)),
-        ("SELECT count(*) FROM pgload_orders "
-         "WHERE status = %s AND created_at >= now() - interval '7 days'",
-         (random.choice(ORDER_STATUSES),)),
-        ("SELECT event_type, count(*) "
-         "FROM pgload_audit_log "
-         "WHERE account_id = %s AND created_at >= now() - interval '30 days' "
-         "GROUP BY event_type ORDER BY count(*) DESC",
-         (account_id,)),
-        ("SELECT id, tenant_id, email "
-         "FROM pgload_accounts "
-         "WHERE tenant_id = %s AND created_at >= now() - interval '60 days' "
-         "ORDER BY created_at DESC LIMIT 40",
-         (random.randint(1, 50),)),
-    ])
-
-
-def build_long_query():
-    account_id = random_account_id()
-    return random.choice([
-        (
-            "/* pgload-long:accounts */ "
-            "SELECT a.id, a.tenant_id, a.email, a.region, a.status, a.created_at, a.last_seen_at, "
-            "CASE "
-            "WHEN a.last_seen_at >= now() - interval '1 day' THEN 'hot' "
-            "WHEN a.last_seen_at >= now() - interval '7 days' THEN 'warm' "
-            "WHEN a.last_seen_at >= now() - interval '30 days' THEN 'cool' "
-            "ELSE 'stale' "
-            "END AS activity_bucket, "
-            "to_char(a.created_at, 'YYYY-MM-DD HH24:MI:SS TZ') AS created_label, "
-            "to_char(a.last_seen_at, 'YYYY-MM-DD HH24:MI:SS TZ') AS last_seen_label, "
-            "coalesce(nullif(substr(a.email, 1, 32), ''), 'n/a') AS email_preview "
-            "FROM pgload_accounts a "
-            "WHERE a.tenant_id = %s "
-            "AND a.created_at >= now() - interval '60 days' "
-            "ORDER BY a.created_at DESC LIMIT 40",
-            (random.randint(1, 50),),
-        ),
-        (
-            "/* pgload-long:audit */ "
-            "SELECT l.account_id, l.event_type, count(*) AS event_count, "
-            "min(l.created_at) AS first_seen_at, max(l.created_at) AS last_seen_at, "
-            "left(string_agg(substr(l.payload, 1, 12), ',' ORDER BY l.created_at DESC), 120) "
-            "AS payload_preview "
-            "FROM pgload_audit_log l "
-            "WHERE l.account_id = %s "
-            "AND l.created_at >= now() - interval '30 days' "
-            "GROUP BY l.account_id, l.event_type "
-            "ORDER BY event_count DESC, last_seen_at DESC, l.event_type",
-            (account_id,),
-        ),
-    ])
-
-
-def build_slow_query():
-    account_id = random_account_id()
-    return random.choice([
-        ("SELECT pg_sleep(%s)", (round(random.uniform(2, 5), 1),)),
-        ("WITH delay AS (SELECT pg_sleep(%s)) "
-         "SELECT count(*) FROM pgload_scratch, delay",
-         (round(random.uniform(2, 5), 1),)),
-        ("SELECT count(*) FROM pgload_scratch a, pgload_scratch b WHERE a.val + b.val > 999",
-         None),
-        ("SELECT account_id, count(*) "
-         "FROM pgload_orders "
-         "WHERE created_at >= now() - interval '30 days' "
-         "GROUP BY account_id ORDER BY count(*) DESC LIMIT 50",
-         None),
-        ("SELECT event_type, count(*) "
-         "FROM pgload_audit_log "
-         "WHERE account_id = %s AND created_at >= now() - interval '90 days' "
-         "GROUP BY event_type ORDER BY count(*) DESC",
-         (account_id,)),
-        ("SELECT a.region, count(*) "
-         "FROM pgload_orders o "
-         "JOIN pgload_accounts a ON a.id = o.account_id "
-         "WHERE o.status = %s AND o.created_at >= now() - interval '30 days' "
-         "GROUP BY a.region ORDER BY count(*) DESC",
-         (random.choice(ORDER_STATUSES),)),
-    ])
-
-
-def execute_query(cur, sql, params):
-    if params is None:
-        cur.execute(sql)
-    else:
-        cur.execute(sql, params)
-
-    if cur.description is not None:
-        cur.fetchall()
-
-
 def print_demo_hints():
+    """Print the queries and views used in the walkthrough."""
     log_lines(textwrap.dedent(f"""
         [pgload] demo data        : accounts={DEMO_ACCOUNTS:,} orders={DEMO_ORDERS:,} audit={DEMO_AUDIT_ROWS:,}
         [pgload] index status     : startup + every {INDEX_STATUS_INTERVAL}s
@@ -389,6 +142,7 @@ def print_demo_hints():
 
 
 def index_status_worker():
+    """Refresh index status periodically until shutdown."""
     while not stop_event.wait(INDEX_STATUS_INTERVAL):
         print_demo_index_status("periodic", leading_newline=True)
 
@@ -523,6 +277,7 @@ def active_worker(wid, the_pool):
 
 
 def printer():
+    """Report backend states and worker counters while the workload runs."""
     start = time.time()
     while not stop_event.is_set():
         time.sleep(3)
@@ -550,19 +305,16 @@ def printer():
             sys.stderr.flush()
 
 
-def handle_signal(sig, frame):
-    log_lines(["[pgload] stopping…"], leading_newline=True)
-    stop_event.set()
+def handle_signal(_sig, _frame):
+    """Record shutdown without acquiring a lock from a signal handler."""
+    global stop_requested
+    stop_requested = True
 
 
 # ── main ──────────────────────────────────────────────────────────────────────
-if __name__ == "__main__":
-    signal.signal(signal.SIGINT,  handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
-
-    total = IDLE_CONNS + IDLE_IN_TX + BLOCKING_ITX + BLOCKED_SESSIONS + DEADLOCK_WORKERS + ACTIVE_WORKERS
+def print_startup():
+    """Show the configured worker counts before opening connections."""
     print(textwrap.dedent(f"""
-        [pgload] DSN            : {DSN}
         [pgload] idle holders   : {IDLE_CONNS:>3}
         [pgload] idle-in-tx     : {IDLE_IN_TX:>3}
         [pgload] blocking itx   : {BLOCKING_ITX:>3}
@@ -572,7 +324,13 @@ if __name__ == "__main__":
         [pgload] Ctrl-C to stop
     """), file=sys.stderr)
 
-    setup()
+def main():
+    """Start the demo workload and clean up on shutdown."""
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
+
+    print_startup()
+    setup(DSN)
     print_demo_hints()
     print_demo_index_status("startup")
 
@@ -609,11 +367,20 @@ if __name__ == "__main__":
     status_thread = threading.Thread(target=index_status_worker, daemon=True)
     status_thread.start()
 
-    stop_event.wait()
+    # A signal can interrupt the main thread while it holds the print lock or
+    # waits on the event. Wake the workers and report shutdown in normal code.
+    while not stop_requested and not stop_event.wait(0.25):
+        pass
+    stop_event.set()
+    log_lines(["[pgload] stopping…"], leading_newline=True)
     for t in threads:
         t.join(timeout=1)
     status_thread.join(timeout=1)
 
     the_pool.closeall()
-    teardown()
+    teardown(DSN)
     log_lines(["[pgload] done."], leading_newline=True)
+
+
+if __name__ == "__main__":
+    main()

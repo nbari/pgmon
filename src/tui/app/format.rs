@@ -1,3 +1,5 @@
+//! Shape monitoring snapshots into table rows, counters, and display strings.
+
 use super::state::{
     ActivityDisplaySummary, ActivityRates, ActivitySubview, DatabaseView, SessionCounts, Tab,
 };
@@ -7,6 +9,7 @@ use crate::pg::client::{
 };
 use jiff::Timestamp;
 
+/// Return headers in the same order as the producer's table rows.
 pub(crate) fn table_header_cells(tab: Tab, database_view: &DatabaseView) -> Vec<&'static str> {
     match tab {
         Tab::Activity => vec![
@@ -71,6 +74,7 @@ pub(crate) fn table_header_cells(tab: Tab, database_view: &DatabaseView) -> Vec<
     }
 }
 
+/// Format elapsed seconds as hours, minutes, and seconds.
 pub(crate) fn format_duration_hms(duration_seconds: i64) -> String {
     let duration_seconds = duration_seconds.max(0);
     let hours = duration_seconds / 3600;
@@ -79,6 +83,7 @@ pub(crate) fn format_duration_hms(duration_seconds: i64) -> String {
     format!("{hours:02}:{minutes:02}:{seconds:02}")
 }
 
+/// Display an uptime duration with days when present.
 pub(crate) fn format_uptime(uptime_seconds: i64) -> String {
     let uptime_seconds = uptime_seconds.max(0);
     let days = uptime_seconds / 86_400;
@@ -94,6 +99,7 @@ pub(crate) fn format_uptime(uptime_seconds: i64) -> String {
     }
 }
 
+/// Format byte counts using binary units.
 pub(crate) fn format_bytes(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
 
@@ -120,6 +126,7 @@ pub(crate) fn format_bytes(bytes: i64) -> String {
     }
 }
 
+/// Format the wait event and blocking information for a session.
 pub(crate) fn activity_wait_cell(session: &ActivitySession) -> String {
     if session.blocked_count > 0 {
         format!("blocking {}", session.blocked_count)
@@ -132,6 +139,7 @@ pub(crate) fn activity_wait_cell(session: &ActivitySession) -> String {
     }
 }
 
+/// Return the state label used by the Activity table and export.
 pub(crate) fn activity_state_cell(session: &ActivitySession) -> String {
     if session.blocked_count > 0 {
         format!("blocking | {}", session.state)
@@ -140,6 +148,7 @@ pub(crate) fn activity_state_cell(session: &ActivitySession) -> String {
     }
 }
 
+/// Convert a replication sender to the columns used for display and export.
 pub(crate) fn sender_to_row(sender: &ReplicationSender) -> Vec<String> {
     vec![
         sender.pid.clone(),
@@ -156,6 +165,7 @@ pub(crate) fn sender_to_row(sender: &ReplicationSender) -> Vec<String> {
     ]
 }
 
+/// Convert a replication slot to the columns used for display.
 pub(crate) fn slot_to_row(slot: &ReplicationSlot) -> Vec<String> {
     vec![
         slot.slot_name.clone(),
@@ -168,6 +178,7 @@ pub(crate) fn slot_to_row(slot: &ReplicationSlot) -> Vec<String> {
     ]
 }
 
+/// Previous cumulative counters and sample time for deriving Activity rates.
 pub(crate) struct ActivityCounterSample {
     pub(crate) total_xacts: i64,
     pub(crate) total_inserts: i64,
@@ -196,6 +207,7 @@ impl From<&ActivitySummarySnapshot> for ActivityCounterSample {
     }
 }
 
+/// Combine server counters, process limits, and rates for the summary panel.
 pub(crate) fn build_activity_summary(
     summary: &ActivitySummarySnapshot,
     process: &ActivityProcessSnapshot,
@@ -224,6 +236,7 @@ pub(crate) fn build_activity_summary(
     }
 }
 
+/// Count sessions by state and by their role in lock waits.
 pub(crate) fn count_sessions(sessions: &[ActivitySession]) -> SessionCounts {
     let mut counts = SessionCounts {
         total: sessions.len().try_into().unwrap_or(i64::MAX),
@@ -314,11 +327,13 @@ fn format_counter_rate(prev: i64, current: i64, elapsed_secs: f64) -> String {
     }
 }
 
+/// Sort the statement sample by its total time, mean time, or call count.
 pub(crate) fn sort_statement_rows(mut rows: Vec<Vec<String>>, sort: &str) -> Vec<Vec<String>> {
+    // Statement rows start with the database and query text.
     let column = match sort {
-        "total_time" => 1,
-        "mean_time" => 2,
-        "calls" => 3,
+        "total_time" => 2,
+        "mean_time" => 3,
+        "calls" => 4,
         _ => return rows,
     };
 
@@ -338,11 +353,13 @@ pub(crate) fn sort_statement_rows(mut rows: Vec<Vec<String>>, sort: &str) -> Vec
     rows
 }
 
+/// Keep at most the requested number of rows after filtering and sorting.
 pub(crate) fn limit_rows(mut rows: Vec<Vec<String>>, top_n: u32) -> Vec<Vec<String>> {
     rows.truncate(top_n as usize);
     rows
 }
 
+/// Return the sessions visible in the selected Activity subview.
 pub(crate) fn filter_activity_sessions(
     sessions: &[ActivitySession],
     subview: ActivitySubview,
@@ -360,6 +377,7 @@ pub(crate) fn filter_activity_sessions(
         .collect()
 }
 
+/// Order sessions by duration or blocking impact for the chosen subview.
 pub(crate) fn sorted_activity_sessions(
     mut sessions: Vec<ActivitySession>,
     subview: ActivitySubview,
@@ -378,6 +396,7 @@ pub(crate) fn sorted_activity_sessions(
     sessions
 }
 
+/// Apply the configured row limit while allowing zero to show all sessions.
 pub(crate) fn limit_activity_sessions(
     mut sessions: Vec<ActivitySession>,
     top_n: u32,
@@ -386,6 +405,7 @@ pub(crate) fn limit_activity_sessions(
     sessions
 }
 
+/// Match search characters in order without regard to case.
 pub(crate) fn is_fuzzy_match(text: &str, query: &str) -> bool {
     let text_lower = text.to_lowercase();
     let mut text_chars = text_lower.chars();
@@ -397,6 +417,7 @@ pub(crate) fn is_fuzzy_match(text: &str, query: &str) -> bool {
     true
 }
 
+/// Show the slot name for replication senders and query text for other sessions.
 pub(crate) fn format_activity_query(session: &ActivitySession) -> String {
     if session.backend_type != "walsender" {
         return session.query.clone();

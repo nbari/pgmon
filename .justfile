@@ -8,12 +8,20 @@ default: test
 
 import '.justfiles/release.just'
 
+# Date the changelog when the commit being bumped tracks one.
+export RELEASE_BUMP_FILES := `git ls-tree --name-only HEAD -- CHANGELOG.md 2>/dev/null || true`
+
+_release-bump-metadata version:
+    @bash .github/scripts/changelog.sh release {{quote(version)}}
+
 # Publish the tested develop SHA and fast-forward main once publication succeeds
 release:
     @bash .github/scripts/release-develop.sh
 
 test: clippy fmt
   cargo test --all-features
+  bash scripts/test-release-bump.sh
+  bash scripts/test-release-develop.sh
 
 test-explain-safety:
     PGMON_TEST_DSN="{{PGMON_DSN}}" cargo test --all-features explain_safety
@@ -23,6 +31,7 @@ clippy:
 
 fmt:
     cargo fmt --all --check
+    bash scripts/check-source-length.sh
 
 # Start a PostgreSQL 18 container (includes pg_stat_io)
 up:

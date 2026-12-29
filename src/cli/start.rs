@@ -1,9 +1,12 @@
+//! Load configuration and logging before executing the selected command.
+
 use crate::cli::{commands, dispatch, telemetry};
 use crate::config::Config;
 use anyhow::Result;
 use clap::ArgMatches;
 use std::path::Path;
 
+/// Parse arguments, configure diagnostics, and execute the requested action.
 pub fn run() -> Result<()> {
     let matches = commands::new().get_matches();
     let verbosity = matches.get_count("verbose");

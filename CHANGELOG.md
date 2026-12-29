@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- Run table maintenance on the database shown in the confirmation and support quoted table and schema names.
+- Discard late refresh and inspection results when the selected view or backend changes. Make the first refresh timeout visible and pace retries after later timeouts.
+- Sort the Statements sample by the requested metric. Preserve SQL whitespace and line comments when inspecting, saving, or exporting queries.
+- Use the server's actual lock blockers and include disconnected cycles in the dependency graph.
+- Accept `--dsn` on either side of `check-config`. Handle malformed color settings and multibyte status messages without panicking.
+- Keep connection strings out of pgload startup output and defer shutdown logging out of the signal handler.
+- Require `serde_json` 1.0.157 or newer to resolve RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659. Refresh compatible dependencies in the lockfile.
+
+### Changed
+
+- Prepare signed version bumps in an isolated worktree and publish the matching changelog section as the release notes. Resume interrupted releases and retry failed jobs on the original run.
+- Split large modules and test files, document dashboard and database boundaries, and enforce a source file limit below 500 lines in CI.
+- Add regression coverage for loading, rendering, exports, table maintenance, and live PostgreSQL query contracts.
+
 ## [0.8.2] - 2026-12-05
 
 ### Added
