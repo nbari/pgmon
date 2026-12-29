@@ -48,12 +48,12 @@ jobs:
             platform: linux
 
           - build: macos
-            os: macos-15
+            os: macos-latest
             target: x86_64-apple-darwin
             platform: macos
 
           - build: macos-arm
-            os: macos-15
+            os: macos-latest
             target: aarch64-apple-darwin
             platform: macos
 
